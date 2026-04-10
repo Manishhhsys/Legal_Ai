@@ -1,0 +1,28 @@
+# Environment
+.env
+
+# ChromaDB data (always local, never commit)
+chroma_db/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Corpus PDFs (large files)
+corpus_pdfs/
+judgment_texts/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# OS
+.DS_Store
+Thumbs.db
