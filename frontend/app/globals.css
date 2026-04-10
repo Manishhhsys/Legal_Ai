@@ -1,0 +1,194 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@300;400;500;600;700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── CSS Custom Properties ─────────────────────────────── */
+:root {
+  --bg-void: #07090f;
+  --bg-base: #0d1117;
+  --bg-panel: #141928;
+  --bg-surface: #1c2338;
+  --bg-elevated: #232d47;
+  --border-subtle: #1e2a40;
+  --border-default: #2a3a58;
+  --border-gold: #c4a84f;
+  --gold: #c4a84f;
+  --gold-bright: #d4a843;
+  --gold-dim: #7a6430;
+  --gold-glow: rgba(196, 168, 79, 0.12);
+  --text-primary: #e4d5b3;
+  --text-secondary: #8a96b0;
+  --text-muted: #4a5470;
+  --text-gold: #c4a84f;
+  --corpus-bg: #1e3a5f;
+  --corpus-text: #6eb3ff;
+  --corpus-border: #2a4f80;
+  --precedent-bg: #3a1e5f;
+  --precedent-text: #b36eff;
+  --precedent-border: #502a80;
+  --casedoc-bg: #1e3a2a;
+  --casedoc-text: #6eff9e;
+  --casedoc-border: #2a5040;
+}
+
+/* ─── Base Reset ─────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font-family: 'Crimson Pro', serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Noise texture overlay ──────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.6;
+}
+
+/* ─── Custom Scrollbar ───────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-panel); }
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--gold-dim); }
+
+/* ─── Selection ──────────────────────────────────────────── */
+::selection {
+  background: rgba(196, 168, 79, 0.25);
+  color: var(--text-primary);
+}
+
+/* ─── Utility Classes ────────────────────────────────────── */
+.font-display { font-family: 'Cormorant SC', serif; }
+.font-body { font-family: 'Crimson Pro', serif; }
+.font-mono { font-family: 'JetBrains Mono', monospace; }
+
+.text-gold { color: var(--gold); }
+.text-cream { color: var(--text-primary); }
+.text-dim { color: var(--text-secondary); }
+.text-muted { color: var(--text-muted); }
+
+.bg-panel { background: var(--bg-panel); }
+.bg-surface { background: var(--bg-surface); }
+.bg-elevated { background: var(--bg-elevated); }
+
+.border-subtle { border-color: var(--border-subtle); }
+.border-default { border-color: var(--border-default); }
+.border-gold { border-color: var(--border-gold); }
+
+/* ─── Gold shimmer for headings ──────────────────────────── */
+.gold-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--gold-dim) 0%,
+    var(--gold-bright) 30%,
+    #f0d070 50%,
+    var(--gold-bright) 70%,
+    var(--gold-dim) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: shimmer 4s linear infinite;
+}
+
+/* ─── Divider with text ──────────────────────────────────── */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+/* ─── Prose — chat message body ──────────────────────────── */
+.prose-legal {
+  font-family: 'Crimson Pro', serif;
+  font-size: 1.05rem;
+  line-height: 1.75;
+  color: var(--text-primary);
+}
+.prose-legal h1,
+.prose-legal h2,
+.prose-legal h3 {
+  font-family: 'Cormorant SC', serif;
+  font-weight: 600;
+  color: var(--gold);
+  margin-top: 1.25em;
+  margin-bottom: 0.4em;
+  letter-spacing: 0.04em;
+}
+.prose-legal h2 { font-size: 1.15rem; }
+.prose-legal h3 { font-size: 1rem; }
+.prose-legal p { margin-bottom: 0.75em; }
+.prose-legal ul,
+.prose-legal ol {
+  padding-left: 1.5em;
+  margin-bottom: 0.75em;
+}
+.prose-legal li { margin-bottom: 0.3em; }
+.prose-legal strong { color: var(--gold-bright); font-weight: 600; }
+.prose-legal em { font-style: italic; color: var(--text-secondary); }
+
+/* ─── Typing cursor ──────────────────────────────────────── */
+.typing-cursor::after {
+  content: '▋';
+  color: var(--gold);
+  animation: typingCursor 1s step-end infinite;
+}
+
+/* ─── Thinking dots ──────────────────────────────────────── */
+.thinking-dots span {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gold);
+  margin: 0 2px;
+  animation: thinkBounce 1.2s ease-in-out infinite;
+}
+.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes thinkBounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+  40% { transform: translateY(-6px); opacity: 1; }
+}
+
+/* ─── Panel scrollable ───────────────────────────────────── */
+.panel-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) var(--bg-panel);
+}

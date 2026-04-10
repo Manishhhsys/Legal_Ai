@@ -24,14 +24,21 @@ async def main():
         COLLECTION_PRECEDENTS: get_or_create_collection(COLLECTION_PRECEDENTS),
     }
 
+    # case_documents starts empty — populated when lawyers upload PDFs via the app
+    MUST_HAVE_DATA = {COLLECTION_CORPUS, COLLECTION_PRECEDENTS}
+
     print("── Collection counts ────────────────────────")
     any_empty = False
     for name, col in collections.items():
         count = col.count()
-        status = "OK" if count > 0 else "EMPTY"
-        print(f"  {name:<25} {count:>7} docs   [{status}]")
-        if count == 0:
+        if count > 0:
+            status = "OK"
+        elif name in MUST_HAVE_DATA:
+            status = "EMPTY — run ingest scripts"
             any_empty = True
+        else:
+            status = "empty (expected — populated at runtime)"
+        print(f"  {name:<25} {count:>7} docs   [{status}]")
     print("─────────────────────────────────────────────\n")
 
     # Test query 1: IPC murder punishment
@@ -57,10 +64,10 @@ async def main():
     _print_results(results2)
 
     if any_empty:
-        print("\nWARNING: One or more collections are empty. Run ingest scripts first.")
+        print("\nWARNING: legal_corpus or case_precedents is empty. Run ingest scripts first.")
         sys.exit(1)
     else:
-        print("\nAll collections populated. Phase 1 complete.")
+        print("\nPhase 1 complete. Ready for Phase 2 (Core RAG Pipeline).")
 
 
 def _print_results(results: dict):
