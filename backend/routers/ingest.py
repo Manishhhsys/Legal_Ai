@@ -56,6 +56,9 @@ async def ingest_pdf(
         if not chunks:
             raise HTTPException(status_code=422, detail="No text could be extracted from the PDF.")
 
+        # Extract case header from first 2 pages (court, case name, bench, date)
+        case_header = pdf_parser.extract_case_header(parsed["pages"])
+
         # Inject case metadata
         from datetime import datetime, timezone
         upload_date = datetime.now(timezone.utc).isoformat()
@@ -63,11 +66,16 @@ async def ingest_pdf(
             chunk["metadata"]["case_id"] = case_id
             chunk["metadata"]["filename"] = file.filename
             chunk["metadata"]["upload_date"] = upload_date
+            # Header fields — stored on every chunk so they survive arbitrary retrieval
+            chunk["metadata"]["doc_court"] = case_header["court"]
+            chunk["metadata"]["doc_case_number"] = case_header["case_number"]
+            chunk["metadata"]["doc_case_name"] = case_header["case_name"]
+            chunk["metadata"]["doc_bench"] = case_header["bench"]
+            chunk["metadata"]["doc_judgment_date"] = case_header["judgment_date"]
 
-        # Embed
-        effective_mode = mode or None
+        # Embed — always local (ChromaDB vectors must use same model regardless of LLM mode)
         texts = [c["text"] for c in chunks]
-        embeddings = await embedder.embed(texts, mode=effective_mode)
+        embeddings = await embedder.embed(texts, mode="local")
 
         # Upsert into case_documents collection
         collection = get_or_create_collection(COLLECTION_CASE_DOCS)

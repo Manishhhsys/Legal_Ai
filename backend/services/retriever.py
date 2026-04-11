@@ -1,5 +1,8 @@
 """
 Parallel retrieval across all 3 ChromaDB collections.
+
+When a case_id is active, case_documents get a larger allocation
+so the uploaded file dominates over corpus chunks in the reranker input.
 """
 import asyncio
 import sys
@@ -27,7 +30,6 @@ def _query_collection(name: str, embeddings: list[list[float]], top_k: int) -> l
     meta_list = results.get("metadatas", [[]])
     dist_list = results.get("distances", [[]])
 
-    # query_embeddings returns one result set per embedding — merge all
     seen_texts: set[str] = set()
     for docs, metas, dists in zip(docs_list, meta_list, dist_list):
         for doc, meta, dist in zip(docs, metas, dists):
@@ -53,41 +55,45 @@ async def retrieve(
     """
     Query all 3 collections concurrently and return merged, deduplicated chunks.
 
+    When case_id is provided:
+    - case_documents gets double the allocation (top_k * 2) so uploaded file
+      content is well-represented before reranking
+    - case_documents chunks get a score boost so they survive reranker cutoff
+
     Args:
         query_embeddings: list of embedding vectors (one per query variant)
         top_k: number of results to fetch per collection
-        case_id: if provided, filter case_documents to this case only
+        case_id: if provided, prioritise this case's uploaded document chunks
 
     Returns:
         list of {text, metadata, collection, distance, score}
     """
     loop = asyncio.get_event_loop()
 
-    # Run all 3 collection queries concurrently in a thread pool
-    # (ChromaDB client is sync; wrap in executor to avoid blocking the event loop)
+    # Give case_documents double allocation when a case is active
+    case_doc_top_k = top_k * 2 if case_id else top_k
+
     tasks = [
-        loop.run_in_executor(None, _query_collection, COLLECTION_CORPUS,     query_embeddings, top_k),
-        loop.run_in_executor(None, _query_collection, COLLECTION_PRECEDENTS,  query_embeddings, top_k),
-        loop.run_in_executor(None, _query_collection, COLLECTION_CASE_DOCS,   query_embeddings, top_k),
+        loop.run_in_executor(None, _query_collection, COLLECTION_CORPUS,      query_embeddings, top_k),
+        loop.run_in_executor(None, _query_collection, COLLECTION_PRECEDENTS,   query_embeddings, top_k),
+        loop.run_in_executor(None, _query_collection, COLLECTION_CASE_DOCS,    query_embeddings, case_doc_top_k),
     ]
 
-    results_per_collection = await asyncio.gather(*tasks)
+    corpus_chunks, precedent_chunks, case_chunks = await asyncio.gather(*tasks)
 
-    # Merge
-    all_chunks: list[dict] = []
-    for chunks in results_per_collection:
-        all_chunks.extend(chunks)
-
-    # Filter case_documents by case_id if provided
+    # Filter case_documents to only this case's chunks
     if case_id:
-        filtered = []
-        for chunk in all_chunks:
-            if chunk["collection"] == COLLECTION_CASE_DOCS:
-                if chunk["metadata"].get("case_id") == case_id:
-                    filtered.append(chunk)
-            else:
-                filtered.append(chunk)
-        all_chunks = filtered
+        case_chunks = [
+            c for c in case_chunks
+            if c["metadata"].get("case_id") == case_id
+        ]
+        # Boost case_document scores so they rank above generic corpus matches
+        # during reranking — uploaded file is always more relevant than corpus
+        for chunk in case_chunks:
+            chunk["score"] = min(chunk["score"] + 0.15, 1.0)
+
+    # Merge all
+    all_chunks = corpus_chunks + precedent_chunks + case_chunks
 
     # Global deduplication by text
     seen, unique = set(), []

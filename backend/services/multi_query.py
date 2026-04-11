@@ -11,6 +11,17 @@ LEGAL_QUERY_TEMPLATES = [
     "relevant sections acts {query} Indian Penal Code",
 ]
 
+# Used when a case file is uploaded — biases retrieval toward the document itself
+# NOTE: Avoid words like "judgment", "summary" — they match procedural CrPC/BNSS section titles
+# (e.g., "Judgment in cases tried summarily") and inflate scores for irrelevant corpus chunks
+DOCUMENT_QUERY_TEMPLATES = [
+    "{query}",
+    "facts holdings decided {query}",
+    "case details parties court order {query}",
+    "legal provisions applied {query}",
+    "analysis outcome {query}",
+]
+
 # Act name patterns for keyword extraction
 ACT_PATTERNS = [
     r"\bIPC\b", r"\bCrPC\b", r"\bBNS\b", r"\bBNSS\b", r"\bBSA\b",
@@ -30,9 +41,15 @@ CASE_TYPE_KEYWORDS = [
 ]
 
 
-def expand_query(query: str) -> list[str]:
-    """Return 5 query variants from templates."""
-    return [t.format(query=query) for t in LEGAL_QUERY_TEMPLATES]
+def expand_query(query: str, has_case_file: bool = False) -> list[str]:
+    """
+    Return 5 query variants from templates.
+
+    When has_case_file=True, uses document-biased templates so retrieval
+    favours the uploaded file over the legal corpus.
+    """
+    templates = DOCUMENT_QUERY_TEMPLATES if has_case_file else LEGAL_QUERY_TEMPLATES
+    return [t.format(query=query) for t in templates]
 
 
 def extract_keywords(text: str) -> list[str]:
