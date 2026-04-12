@@ -23,9 +23,21 @@ export default function FileUpload({ onUpload, mode, activeCaseId }: FileUploadP
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+  const MAX_SIZE_MB = 50;
+
   const handleFile = async (file: File, overrideCaseId?: string) => {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       setErrorMsg("Only PDF files are accepted.");
+      setUploadState("error");
+      return;
+    }
+    if (file.size === 0) {
+      setErrorMsg("The file is empty. Please select a valid PDF.");
+      setUploadState("error");
+      return;
+    }
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      setErrorMsg(`File too large (${Math.round(file.size / (1024 * 1024))} MB). Maximum is ${MAX_SIZE_MB} MB.`);
       setUploadState("error");
       return;
     }
