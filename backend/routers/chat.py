@@ -14,7 +14,7 @@ from config import RETRIEVAL_TOP_K, RERANK_TOP_N, COLLECTION_CASE_DOCS
 
 # When a case file is uploaded, always reserve this many slots for its chunks
 # so the uploaded document is never crowded out by the corpus
-MIN_CASE_DOC_SLOTS = 5
+MIN_CASE_DOC_SLOTS = 7  # out of RERANK_TOP_N=9; leaves 2 slots for corpus/precedents
 
 # Corpus section-title patterns that are never useful citations for a specific uploaded case.
 # These appear due to keyword coincidence (e.g. "judgment" → "Judgment in cases tried summarily").

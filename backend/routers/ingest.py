@@ -16,6 +16,27 @@ router = APIRouter()
 
 UPSERT_BATCH = 100
 
+# Keywords that indicate a legal document — need at least 3 hits to pass validation
+_LEGAL_KEYWORDS = [
+    "ipc", "crpc", "bnss", "bns", "bsa", "section", "act",
+    "petition", "petitioner", "respondent", "accused", "bail",
+    "judgment", "judgement", "court", "advocate", "affidavit",
+    "plaintiff", "defendant", "writ", "fir", "charge sheet", "chargesheet",
+    "tribunal", "magistrate", "sessions", "high court", "supreme court",
+    "district court", "appeal", "appellate", "complainant", "exhibit",
+    "evidence", "witness", "order", "decree", "legal notice",
+    "contract", "agreement", "arbitration", "injunction", "suo motu",
+    "coram", "bench", "hon'ble", "honble", "versus", "respondent",
+    "criminal", "civil", "conviction", "acquittal", "remand",
+    "anticipatory", "regular bail", "anticipatory bail",
+]
+
+def _is_legal_document(text: str) -> bool:
+    """Score first 6000 chars against legal keyword list. Need ≥3 distinct hits."""
+    sample = text[:6000].lower()
+    hits = sum(1 for kw in _LEGAL_KEYWORDS if kw in sample)
+    return hits >= 3
+
 
 class IngestResponse(BaseModel):
     case_id: str
@@ -50,6 +71,17 @@ async def ingest_pdf(
             parsed = pdf_parser.parse(tmp_path)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+
+        # Legal document validation — reject non-legal PDFs early
+        if not _is_legal_document(parsed["full_text"]):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "This PDF does not appear to be a legal document. "
+                    "Please upload an FIR, bail application, charge sheet, "
+                    "judgment, contract, or similar Indian legal document."
+                ),
+            )
 
         # Chunk
         chunks = chunker.chunk(parsed)

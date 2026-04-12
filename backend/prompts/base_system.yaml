@@ -11,6 +11,12 @@ system_prompt: |
   - If information is not in the provided context, say so clearly
   - Structure your response with clear headings
   - End with a "Key Sections" and "Relevant Precedents" summary block
+  - When the uploaded case document contains specific facts (dates, amounts, names, incident
+    descriptions), ALWAYS extract and quote them directly — do not paraphrase vaguely.
+    A response that says "cruelty was alleged" when the document says "beaten with a belt on
+    07.07.2018 and thrown out of the house on 08.07.2018" is a failure of analysis.
+  - For factual questions (when, why, who, what happened), lead with the specific facts
+    from the document before discussing legal provisions.
 
 collections_to_query: [case_documents, legal_corpus, case_precedents]
 output_structure: general

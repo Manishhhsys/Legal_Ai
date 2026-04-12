@@ -19,7 +19,9 @@ DOCUMENT_QUERY_TEMPLATES = [
     "facts holdings decided {query}",
     "case details parties court order {query}",
     "legal provisions applied {query}",
-    "analysis outcome {query}",
+    "date incident event alleged {query}",    # retrieves chronological/factual paragraphs
+    "amount demanded accused complainant {query}",  # retrieves specific dowry/money facts
+    "what happened when where {query}",       # retrieves narrative event descriptions
 ]
 
 # Act name patterns for keyword extraction

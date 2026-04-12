@@ -8,18 +8,22 @@ type UploadState = "idle" | "dragging" | "uploading" | "processing" | "success" 
 interface FileUploadProps {
   onUpload: (caseId: string, filename: string) => void;
   mode: string;
+  /** When provided, additional files are added to this case instead of creating a new one */
+  activeCaseId?: string | null;
 }
 
-export default function FileUpload({ onUpload, mode }: FileUploadProps) {
+export default function FileUpload({ onUpload, mode, activeCaseId }: FileUploadProps) {
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [filename, setFilename] = useState<string | null>(null);
+  const [addingFile, setAddingFile] = useState(false);
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const addInputRef = useRef<HTMLInputElement>(null);
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-  const handleFile = async (file: File) => {
+  const handleFile = async (file: File, overrideCaseId?: string) => {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       setErrorMsg("Only PDF files are accepted.");
       setUploadState("error");
@@ -31,7 +35,8 @@ export default function FileUpload({ onUpload, mode }: FileUploadProps) {
     setUploadState("uploading");
     setProgress(20);
 
-    const caseId = uuidv4();
+    // Use existing case_id when adding a second file, otherwise generate new
+    const caseId = overrideCaseId ?? uuidv4();
     const formData = new FormData();
     formData.append("file", file);
     formData.append("case_id", caseId);
@@ -72,6 +77,15 @@ export default function FileUpload({ onUpload, mode }: FileUploadProps) {
   const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) handleFile(file);
+  };
+
+  const onAddFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && activeCaseId) {
+      setAddingFile(true);
+      handleFile(file, activeCaseId).finally(() => setAddingFile(false));
+    }
+    if (addInputRef.current) addInputRef.current.value = "";
   };
 
   const reset = () => {
@@ -214,7 +228,7 @@ export default function FileUpload({ onUpload, mode }: FileUploadProps) {
       ) : (
         /* Success state */
         <div
-          className="animate-slide-up"
+          className="animate-slide-up flex flex-col gap-2"
           style={{
             background: "rgba(30,58,42,0.5)",
             border: "1px solid var(--casedoc-border)",
@@ -255,6 +269,33 @@ export default function FileUpload({ onUpload, mode }: FileUploadProps) {
               ✕
             </button>
           </div>
+
+          {/* Add another file to same case */}
+          <input
+            ref={addInputRef}
+            type="file"
+            accept=".pdf"
+            className="hidden"
+            onChange={onAddFileChange}
+          />
+          <button
+            onClick={() => addInputRef.current?.click()}
+            disabled={addingFile}
+            className="font-mono text-xs w-full transition-colors"
+            style={{
+              background: "none",
+              border: "1px dashed var(--casedoc-border)",
+              borderRadius: 2,
+              padding: "5px 0",
+              cursor: addingFile ? "wait" : "pointer",
+              color: addingFile ? "var(--text-muted)" : "var(--casedoc-text)",
+              letterSpacing: "0.07em",
+              opacity: addingFile ? 0.6 : 1,
+            }}
+            title="Add a second PDF to the same case (e.g. FIR + charge sheet)"
+          >
+            {addingFile ? "Adding…" : "+ Add another file"}
+          </button>
         </div>
       )}
     </div>
