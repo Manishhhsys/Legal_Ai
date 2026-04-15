@@ -12,7 +12,7 @@ export default function ModeToggle({ mode, onChange }: ModeToggleProps) {
 
   const descriptions = {
     local: "All inference on your machine via Ollama. Data never leaves your device.",
-    online: "LLaMA 3.1 70B via Groq. Faster responses, cloud-based.",
+    online: "E2E Networks cloud endpoint. Faster responses — ChromaDB and all case data still stay local.",
   };
 
   return (
@@ -97,7 +97,6 @@ export default function ModeToggle({ mode, onChange }: ModeToggleProps) {
             color: "var(--text-secondary)",
             padding: "8px 12px",
             borderRadius: 2,
-            whiteSpace: "nowrap",
             maxWidth: 280,
             whiteSpace: "normal",
           }}

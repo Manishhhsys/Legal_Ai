@@ -14,6 +14,13 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 CLOUD_EMBED_URL = os.getenv("CLOUD_EMBED_URL", "")
 CLOUD_RERANKER_URL = os.getenv("CLOUD_RERANKER_URL", "")
+CLOUD_INFERENCE_KEY = os.getenv("CLOUD_INFERENCE_KEY", "")  # Bearer token for the cloud inference server
+
+# ─── E2E Networks inference endpoint (preferred over Groq when set) ───────
+# Endpoint base URL — chat completions will be called at {E2E_API_URL}/v1/chat/completions
+E2E_API_URL  = os.getenv("E2E_API_URL", "")
+E2E_API_KEY  = os.getenv("E2E_API_KEY", "")
+E2E_MODEL    = os.getenv("E2E_MODEL", "")   # leave blank if endpoint auto-selects the model
 
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 COLLECTION_CASE_DOCS = "case_documents"

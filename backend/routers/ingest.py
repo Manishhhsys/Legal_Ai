@@ -10,6 +10,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from services import pdf_parser, chunker, embedder, kanoon_tool
+import config
 from db.chroma_client import get_or_create_collection
 from config import COLLECTION_CASE_DOCS
 
@@ -222,9 +223,11 @@ async def ingest_pdf(
             chunk["metadata"]["doc_bench"] = case_header["bench"]
             chunk["metadata"]["doc_judgment_date"] = case_header["judgment_date"]
 
-        # Embed — always local (ChromaDB vectors must use same model regardless of LLM mode)
+        # Embed — use cloud endpoint when CLOUD_EMBED_URL is set, else local
+        # Both use the same bge-m3 model so ChromaDB vectors stay consistent
         texts = [c["text"] for c in chunks]
-        embeddings = await embedder.embed(texts, mode="local")
+        embed_mode = "online" if config.CLOUD_EMBED_URL else "local"
+        embeddings = await embedder.embed(texts, mode=embed_mode)
 
         # Upsert into case_documents collection
         collection = get_or_create_collection(COLLECTION_CASE_DOCS)

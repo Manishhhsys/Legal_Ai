@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Legal Codex AI — Indian Legal Research",
+  title: "Legal AI — Indian Legal Research",
   description: "AI-powered Indian legal research for lawyers. Grounded in IPC, CrPC, Constitution, and Supreme Court judgments.",
 };
 

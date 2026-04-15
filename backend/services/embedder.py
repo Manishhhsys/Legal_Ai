@@ -57,7 +57,13 @@ async def _embed_online(texts: list[str]) -> list[list[float]]:
     if not config.CLOUD_EMBED_URL:
         raise ValueError("CLOUD_EMBED_URL is not set in environment. Cannot use online embedding.")
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    # Embedding a large batch of chunks on a cloud machine can take 60-120s on CPU.
+    # Use a long read timeout to avoid premature disconnection during ingest.
+    timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
+    headers = {}
+    if config.CLOUD_INFERENCE_KEY:
+        headers["Authorization"] = f"Bearer {config.CLOUD_INFERENCE_KEY}"
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
         response = await client.post(
             config.CLOUD_EMBED_URL,
             json={"texts": texts},

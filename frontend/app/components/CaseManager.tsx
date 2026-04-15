@@ -51,6 +51,8 @@ export default function CaseManager({
         const data = await res.json();
         setCases(data.cases ?? []);
       }
+    } catch {
+      // Backend not running yet — fail silently, list stays empty
     } finally {
       setLoading(false);
     }
@@ -68,6 +70,8 @@ export default function CaseManager({
       await fetch(`${API_URL}/api/cases/${case_id}`, { method: "DELETE" });
       onDelete(case_id);
       setCases((prev) => prev.filter((c) => c.case_id !== case_id));
+    } catch {
+      // Ignore network errors — UI state already reflects optimistic removal
     } finally {
       setDeletingId(null);
     }

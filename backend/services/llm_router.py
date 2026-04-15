@@ -1,8 +1,8 @@
 """
 Mode-aware LLM router with SSE streaming support.
 
-Local mode:  Mistral 7B via Ollama (http://localhost:11434)
-Online mode: LLaMA 3.1 70B via Groq API
+Local mode:  Ollama (Mistral / Gemma on-device)
+Online mode: E2E Networks inference endpoint (preferred) → Groq (fallback)
 """
 import json
 import sys
@@ -26,15 +26,18 @@ async def generate_stream(
     Yields string chunks as they arrive.
     Caller is responsible for SSE formatting.
 
-    Args:
-        prompt: user/context prompt
-        system: system instruction string
-        mode:   "local" | "online" — defaults to config.MODE
+    Priority:
+      local  → Ollama
+      online → E2E Networks (if E2E_API_URL + E2E_API_KEY configured)
+             → Groq (fallback when E2E not configured)
     """
     effective_mode = mode or config.MODE
 
     if effective_mode == "local":
         async for token in _stream_ollama(prompt, system):
+            yield token
+    elif config.E2E_API_URL and config.E2E_API_KEY:
+        async for token in _stream_e2e(prompt, system):
             yield token
     else:
         async for token in _stream_groq(prompt, system):
@@ -69,6 +72,55 @@ async def _stream_ollama(prompt: str, system: str) -> AsyncGenerator[str, None]:
                     if data.get("done"):
                         break
                 except json.JSONDecodeError:
+                    continue
+
+
+async def _stream_e2e(prompt: str, system: str) -> AsyncGenerator[str, None]:
+    """
+    Stream from E2E Networks inference endpoint.
+    The endpoint follows the OpenAI /v1/chat/completions SSE format.
+    """
+    import httpx
+
+    base = config.E2E_API_URL.rstrip("/")
+    url  = f"{base}/v1/chat/completions"
+
+    payload: dict = {
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user",   "content": prompt},
+        ],
+        "stream": True,
+        "temperature": 0.2,
+        "max_tokens": 4096,
+    }
+    # Some endpoints require an explicit model name; skip if blank
+    if config.E2E_MODEL:
+        payload["model"] = config.E2E_MODEL
+
+    headers = {
+        "Authorization": f"Bearer {config.E2E_API_KEY}",
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+    }
+
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        async with client.stream("POST", url, json=payload, headers=headers) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                line = line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                    delta = data.get("choices", [{}])[0].get("delta", {})
+                    token = delta.get("content", "")
+                    if token:
+                        yield token
+                except (json.JSONDecodeError, IndexError, KeyError):
                     continue
 
 

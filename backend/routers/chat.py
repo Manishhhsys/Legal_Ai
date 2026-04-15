@@ -52,8 +52,11 @@ async def _stream_response(
     # 1. Expand query — use document-biased templates when a case file is uploaded
     query_variants = expand_query(request.query, has_case_file=bool(request.case_id))
 
-    # 2. Embed all variants — always local
-    query_embeddings = await embedder.embed(query_variants, mode="local")
+    # 2. Embed all variants — cloud when CLOUD_EMBED_URL set, else local
+    from config import CLOUD_EMBED_URL, CLOUD_RERANKER_URL
+    embed_mode  = "online" if CLOUD_EMBED_URL  else "local"
+    rerank_mode = "online" if CLOUD_RERANKER_URL else "local"
+    query_embeddings = await embedder.embed(query_variants, mode=embed_mode)
 
     # 3. Retrieve from all 3 collections
     chunks = await retriever.retrieve(
@@ -62,18 +65,24 @@ async def _stream_response(
         case_id=request.case_id or None,
     )
 
-    # 4. Rerank — always local
+    # 4. Rerank — cloud when CLOUD_RERANKER_URL set, else local
     top_chunks = await reranker.rerank(
         query=request.query,
         chunks=chunks,
         top_n=RERANK_TOP_N,
-        mode="local",
+        mode=rerank_mode,
     )
 
     # 4b. Guarantee minimum case_document slots when a case file is uploaded
     # Prevents the corpus from crowding out the actual uploaded document
     if request.case_id:
         top_chunks = _ensure_case_doc_slots(top_chunks, chunks, MIN_CASE_DOC_SLOTS)
+
+    # 4b2. For judgment summary preset, also inject the LAST page chunks.
+    # Final orders and operative directions appear at the end of a judgment — retrieval
+    # is biased toward the beginning, so these critical chunks are often missed.
+    if request.case_id and request.preset == "judgment_summary":
+        top_chunks = _inject_tail_chunks(top_chunks, chunks, tail_slots=2)
 
     # 4c. When a case file is active, strip corpus chunks with procedural section titles
     # from the LLM context — they land there due to keyword coincidence and cause the
@@ -150,16 +159,26 @@ async def _stream_response(
             "collection": collection,
             "chunk_index": i,
             "score": chunk.get("rerank_score", chunk.get("score", 0)),
+            # Passage preview — shown in citation popup on the frontend
+            "text": chunk.get("text", "")[:2000],
+            "page_num": meta.get("page_num"),
+            "section_title": meta.get("section_title", ""),
         })
 
     # Prepend uploaded document chip (highest priority, shown first)
     if case_doc_passages > 0 and case_doc_filename:
         passage_label = f"{case_doc_filename} ({case_doc_passages} passage{'s' if case_doc_passages > 1 else ''})"
+        # Collect all case_doc chunk texts for the aggregate chip preview
+        case_doc_texts = [
+            {"text": c.get("text", ""), "page_num": c.get("metadata", {}).get("page_num")}
+            for c in top_chunks if c.get("collection") == COLLECTION_CASE_DOCS
+        ]
         sources.insert(0, {
             "label": passage_label,
             "collection": COLLECTION_CASE_DOCS,
             "chunk_index": -1,
-            "score": 1.0,  # always show as primary source
+            "score": 1.0,
+            "passages": case_doc_texts[:5],  # up to 5 passages for the popup
         })
 
     # 7. Stream LLM tokens — catch errors and forward them as SSE error events
@@ -323,6 +342,54 @@ def _build_case_header_note(top_chunks: list[dict], all_chunks: list[dict]) -> s
     lines.append("=" * 40)
 
     return "\n".join(lines)
+
+
+def _inject_tail_chunks(
+    top_chunks: list[dict],
+    all_chunks: list[dict],
+    tail_slots: int = 2,
+) -> list[dict]:
+    """
+    For judgment summaries: inject chunks from the LAST pages of the uploaded document.
+
+    Final orders, operative directions, and alimony amounts appear at the end of a judgment.
+    Normal retrieval is query-biased toward the beginning (case facts, issue framing) and
+    often misses the final order page — causing the LLM to say "pending" for a decided case.
+
+    Injects the highest-page-number case_doc chunks that aren't already in top_chunks,
+    replacing the lowest-scored non-case-doc chunks to make room.
+    """
+    present_texts = {c["text"] for c in top_chunks}
+
+    # Find case_doc chunks NOT already in top_chunks, sort by page number descending
+    tail_candidates = sorted(
+        [
+            c for c in all_chunks
+            if c.get("collection") == COLLECTION_CASE_DOCS
+            and c["text"] not in present_texts
+        ],
+        key=lambda x: x.get("metadata", {}).get("page_num", 0),
+        reverse=True,
+    )
+
+    to_inject = tail_candidates[:tail_slots]
+    if not to_inject:
+        return top_chunks
+
+    # Evict lowest-scored non-case-doc chunks to make room
+    non_case_docs = sorted(
+        [c for c in top_chunks if c.get("collection") != COLLECTION_CASE_DOCS],
+        key=lambda x: x.get("rerank_score", x.get("score", 0)),
+    )
+
+    result = list(top_chunks)
+    for i, inject in enumerate(to_inject):
+        if i < len(non_case_docs):
+            result.remove(non_case_docs[i])
+        result.append(inject)
+
+    result.sort(key=lambda x: x.get("rerank_score", x.get("score", 0)), reverse=True)
+    return result
 
 
 def _friendly_llm_error(raw: str, mode: str) -> str:

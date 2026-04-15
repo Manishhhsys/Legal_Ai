@@ -76,7 +76,13 @@ async def _rerank_online(query: str, chunks: list[dict]) -> list[float]:
         raise ValueError("CLOUD_RERANKER_URL is not set. Cannot use online reranker.")
 
     passages = [c["text"] for c in chunks]
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    # GPU reranking is fast (~0.5s); CPU fallback can take 60-90s.
+    # 180s read timeout covers both cases comfortably.
+    timeout = httpx.Timeout(connect=10.0, read=180.0, write=10.0, pool=10.0)
+    headers = {}
+    if config.CLOUD_INFERENCE_KEY:
+        headers["Authorization"] = f"Bearer {config.CLOUD_INFERENCE_KEY}"
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
         response = await client.post(
             config.CLOUD_RERANKER_URL,
             json={"query": query, "passages": passages},
