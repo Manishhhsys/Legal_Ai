@@ -224,6 +224,7 @@ export default function Home() {
   const [mode, setMode] = useState<"local" | "online">("local");
   const [caseId, setCaseId] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   // Triggers CaseManager to re-fetch after a new upload
   const [caseRefreshTick, setCaseRefreshTick] = useState(0);
@@ -237,6 +238,22 @@ export default function Home() {
     const saved = localStorage.getItem("legalai-mode");
     if (saved === "local" || saved === "online") setMode(saved);
   }, []);
+
+  // ── Theme — apply data-theme to <html> and persist ──────────────────────
+  useEffect(() => {
+    const saved = localStorage.getItem("legalai-theme");
+    if (saved === "light" || saved === "dark") {
+      setTheme(saved);
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  }, []);
+
+  const handleThemeToggle = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("legalai-theme", next);
+  };
 
   const handleModeChange = (m: "local" | "online") => {
     setMode(m);
@@ -430,6 +447,37 @@ export default function Home() {
               Ollama
             </div>
           )}
+
+          {/* Theme toggle */}
+          <button
+            onClick={handleThemeToggle}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className="font-mono transition-all"
+            style={{
+              background: "none",
+              border: "1px solid var(--border-subtle)",
+              borderRadius: 2,
+              cursor: "pointer",
+              color: "var(--text-muted)",
+              fontSize: "0.95rem",
+              width: 30,
+              height: 30,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.borderColor = "var(--border-gold)";
+              (e.currentTarget as HTMLElement).style.color = "var(--gold)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.borderColor = "var(--border-subtle)";
+              (e.currentTarget as HTMLElement).style.color = "var(--text-muted)";
+            }}
+          >
+            {theme === "dark" ? "☀" : "☾"}
+          </button>
 
           <ModeToggle mode={mode} onChange={handleModeChange} />
         </div>

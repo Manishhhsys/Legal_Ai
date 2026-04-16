@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ─── CSS Custom Properties ─────────────────────────────── */
+/* ─── CSS Custom Properties — Dark Theme (default) ──────── */
 :root {
   --bg-void: #07090f;
   --bg-base: #0d1117;
@@ -31,6 +31,36 @@
   --casedoc-bg: #1e3a2a;
   --casedoc-text: #6eff9e;
   --casedoc-border: #2a5040;
+  --theme-transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+/* ─── Light Theme ────────────────────────────────────────── */
+[data-theme="light"] {
+  --bg-void: #f5f2eb;
+  --bg-base: #f0ece2;
+  --bg-panel: #ffffff;
+  --bg-surface: #f8f5ef;
+  --bg-elevated: #ede8de;
+  --border-subtle: #ddd5c4;
+  --border-default: #c8bba0;
+  --border-gold: #9a7820;
+  --gold: #8a6a10;
+  --gold-bright: #9a7820;
+  --gold-dim: #b89030;
+  --gold-glow: rgba(138, 106, 16, 0.08);
+  --text-primary: #1c1608;
+  --text-secondary: #4a3f2a;
+  --text-muted: #8a7a58;
+  --text-gold: #8a6a10;
+  --corpus-bg: #e8f0ff;
+  --corpus-text: #1a4a9a;
+  --corpus-border: #b0c8f0;
+  --precedent-bg: #f2eaff;
+  --precedent-text: #5a1a9a;
+  --precedent-border: #cbb0f0;
+  --casedoc-bg: #e8f8ee;
+  --casedoc-text: #1a6a30;
+  --casedoc-border: #a8d8b8;
 }
 
 /* ─── Base Reset ─────────────────────────────────────────── */
@@ -38,6 +68,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  transition: var(--theme-transition);
 }
 
 html, body {
@@ -60,7 +91,12 @@ body::before {
   background-size: 256px 256px;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.6;
+  opacity: 0.4;
+}
+
+/* Reduce noise in light mode — paper texture instead of dark grit */
+[data-theme="light"] body::before {
+  opacity: 0.18;
 }
 
 /* ─── Custom Scrollbar ───────────────────────────────────── */
@@ -102,7 +138,7 @@ body::before {
     90deg,
     var(--gold-dim) 0%,
     var(--gold-bright) 30%,
-    #f0d070 50%,
+    var(--gold) 50%,
     var(--gold-bright) 70%,
     var(--gold-dim) 100%
   );
@@ -191,4 +227,43 @@ body::before {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-default) var(--bg-panel);
+}
+
+/* ─── Animations ─────────────────────────────────────────── */
+@keyframes shimmer {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+@keyframes typingCursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes stampIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pulseGold {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.7; }
+}
+
+.animate-fade-in { animation: fadeIn 0.3s ease forwards; }
+.animate-slide-up { animation: slideUp 0.25s ease forwards; }
+.animate-stamp-in { animation: stampIn 0.2s ease forwards; opacity: 0; }
+.animate-pulse-gold { animation: pulseGold 2.5s ease-in-out infinite; }
+
+/* ─── Light mode scrollbar ───────────────────────────────── */
+[data-theme="light"] ::-webkit-scrollbar-track { background: var(--bg-surface); }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: var(--border-default); }
+[data-theme="light"] ::selection {
+  background: rgba(138, 106, 16, 0.2);
+  color: var(--text-primary);
 }

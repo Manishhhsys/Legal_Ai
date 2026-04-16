@@ -52,10 +52,13 @@ async def _stream_response(
     # 1. Expand query — use document-biased templates when a case file is uploaded
     query_variants = expand_query(request.query, has_case_file=bool(request.case_id))
 
-    # 2. Embed all variants — cloud when CLOUD_EMBED_URL set, else local
+    # 2. Embed / rerank mode — cloud only when MODE=online AND the URL is configured.
+    # MODE=local forces local inference even if cloud URLs are present in .env.
+    # This lets the lawyer switch modes from the frontend without clearing .env.
     from config import CLOUD_EMBED_URL, CLOUD_RERANKER_URL
-    embed_mode  = "online" if CLOUD_EMBED_URL  else "local"
-    rerank_mode = "online" if CLOUD_RERANKER_URL else "local"
+    _use_cloud = (llm_mode or config.MODE) == "online"
+    embed_mode  = "online" if (_use_cloud and CLOUD_EMBED_URL)  else "local"
+    rerank_mode = "online" if (_use_cloud and CLOUD_RERANKER_URL) else "local"
     query_embeddings = await embedder.embed(query_variants, mode=embed_mode)
 
     # 3. Retrieve from all 3 collections

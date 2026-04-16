@@ -223,10 +223,10 @@ async def ingest_pdf(
             chunk["metadata"]["doc_bench"] = case_header["bench"]
             chunk["metadata"]["doc_judgment_date"] = case_header["judgment_date"]
 
-        # Embed — use cloud endpoint when CLOUD_EMBED_URL is set, else local
-        # Both use the same bge-m3 model so ChromaDB vectors stay consistent
+        # Embed — cloud only when MODE=online AND CLOUD_EMBED_URL is set.
+        # MODE=local always uses local model even if the URL is configured.
         texts = [c["text"] for c in chunks]
-        embed_mode = "online" if config.CLOUD_EMBED_URL else "local"
+        embed_mode = "online" if (config.MODE == "online" and config.CLOUD_EMBED_URL) else "local"
         embeddings = await embedder.embed(texts, mode=embed_mode)
 
         # Upsert into case_documents collection

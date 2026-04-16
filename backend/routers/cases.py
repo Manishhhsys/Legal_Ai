@@ -57,5 +57,10 @@ def delete_case(case_id: str):
     if not ids:
         raise HTTPException(status_code=404, detail="Case not found.")
 
-    collection.delete(ids=ids)
+    # ChromaDB hard-limits delete() to 166 IDs per call.
+    # Large case PDFs produce hundreds of chunks — delete in batches.
+    CHROMA_DELETE_BATCH = 160
+    for start in range(0, len(ids), CHROMA_DELETE_BATCH):
+        collection.delete(ids=ids[start : start + CHROMA_DELETE_BATCH])
+
     return {"status": "deleted", "case_id": case_id, "chunks_removed": len(ids)}
