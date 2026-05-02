@@ -140,6 +140,14 @@ function CitationModal({ source, onClose }: { source: Source; onClose: () => voi
   );
 }
 
+// One LLM response — stored for versioning when the user edits their query
+interface MessageVersion {
+  content: string;
+  sources?: Source[];
+  query: string;        // the exact query that produced this response
+  promptLabel?: string;
+}
+
 interface Message {
   id: string;
   role: "user" | "assistant";
@@ -147,7 +155,12 @@ interface Message {
   sources?: Source[];
   streaming?: boolean;
   isError?: boolean;
-  promptLabel?: string;  // label of the prompt card that triggered this, if any
+  promptLabel?: string;
+  // Edit / versioning
+  pairedMsgId?: string;      // user msg ↔ assistant msg link
+  isEditing?: boolean;       // user msg: currently in edit mode
+  versions?: MessageVersion[]; // assistant msg: all past responses
+  activeVersion?: number;    // assistant msg: which version is shown (0-based)
 }
 
 interface ChatWindowProps {
@@ -261,7 +274,7 @@ function renderContent(
     if (trimmed.startsWith("#### ")) {
       // #### → same visual weight as ###, just slightly smaller
       nodes.push(
-        <h4 key={i} className="font-display mt-3 mb-1" style={{ color: "var(--gold)", fontSize: "0.92rem", letterSpacing: "0.05em", opacity: 0.9 }}>
+        <h4 key={i} className="font-display mt-3 mb-1" style={{ color: "var(--color-heading)", fontSize: "0.92rem", letterSpacing: "0.05em", opacity: 0.9 }}>
           {ri(trimmed.slice(5))}
         </h4>
       );
@@ -269,7 +282,7 @@ function renderContent(
     }
     if (trimmed.startsWith("### ")) {
       nodes.push(
-        <h3 key={i} className="font-display mt-4 mb-1" style={{ color: "var(--gold)", fontSize: "1rem", letterSpacing: "0.05em" }}>
+        <h3 key={i} className="font-display mt-4 mb-1" style={{ color: "var(--color-heading)", fontSize: "1rem", letterSpacing: "0.05em" }}>
           {ri(trimmed.slice(4))}
         </h3>
       );
@@ -277,7 +290,7 @@ function renderContent(
     }
     if (trimmed.startsWith("## ")) {
       nodes.push(
-        <h2 key={i} className="font-display mt-5 mb-1" style={{ color: "var(--gold-bright)", fontSize: "1.1rem", letterSpacing: "0.05em" }}>
+        <h2 key={i} className="font-display mt-5 mb-1" style={{ color: "var(--color-heading)", fontSize: "1.1rem", letterSpacing: "0.05em" }}>
           {ri(trimmed.slice(3))}
         </h2>
       );
@@ -285,7 +298,7 @@ function renderContent(
     }
     if (trimmed.startsWith("# ")) {
       nodes.push(
-        <h1 key={i} className="font-display mt-5 mb-2" style={{ color: "var(--gold-bright)", fontSize: "1.2rem", letterSpacing: "0.06em" }}>
+        <h1 key={i} className="font-display mt-5 mb-2" style={{ color: "var(--color-heading)", fontSize: "1.2rem", letterSpacing: "0.06em" }}>
           {ri(trimmed.slice(2))}
         </h1>
       );
@@ -314,6 +327,8 @@ function renderContent(
       }
       const rows = tableLines.filter((r) => !r.split("|").slice(1, -1).every((c) => /^[-:\s]+$/.test(c)));
       const [headerRow, ...bodyRows] = rows;
+      // Guard: if all lines were separators the table is malformed — skip it
+      if (!headerRow) continue;
       const headerCells = headerRow.split("|").slice(1, -1).map((c) => c.trim());
       nodes.push(
         <div key={`table-${i}`} style={{ overflowX: "auto", margin: "8px 0" }}>
@@ -322,7 +337,7 @@ function renderContent(
               <tr>
                 {headerCells.map((cell, j) => (
                   <th key={j} className="font-mono" style={{
-                    padding: "6px 10px", textAlign: "left", color: "var(--gold)",
+                    padding: "6px 10px", textAlign: "left", color: "var(--color-heading)",
                     borderBottom: "1px solid var(--border-gold)", fontWeight: 600, letterSpacing: "0.04em",
                   }}>{ri(cell)}</th>
                 ))}
@@ -420,6 +435,81 @@ function renderContent(
   return nodes;
 }
 
+// ── Inline edit bubble — replaces user message with editable textarea ─────
+function EditBubble({
+  initialValue,
+  onSubmit,
+  onCancel,
+  disabled,
+}: {
+  initialValue: string;
+  onSubmit: (v: string) => void;
+  onCancel: () => void;
+  disabled: boolean;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    ref.current?.focus();
+    // Place cursor at end
+    const len = ref.current?.value.length ?? 0;
+    ref.current?.setSelectionRange(len, len);
+  }, []);
+
+  const submit = () => { if (value.trim() && !disabled) onSubmit(value.trim()); };
+
+  return (
+    <div style={{
+      background: "var(--bg-surface)",
+      border: "1px solid var(--border-gold)",
+      borderRadius: "2px 2px 0 2px",
+      padding: "10px 14px",
+      minWidth: 280,
+    }}>
+      <div className="font-mono text-xs mb-2 uppercase tracking-widest" style={{ color: "var(--gold-dim)", fontSize: "0.58rem" }}>
+        ✎ Editing query
+      </div>
+      <textarea
+        ref={ref}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+          if (e.key === "Escape") onCancel();
+        }}
+        rows={3}
+        className="font-body w-full resize-none bg-transparent outline-none"
+        style={{ color: "var(--text-primary)", fontSize: "0.95rem", lineHeight: 1.6, caretColor: "var(--gold)" }}
+        disabled={disabled}
+      />
+      <div className="flex items-center justify-end gap-2 mt-2">
+        <button
+          onClick={onCancel}
+          className="font-mono text-xs transition-colors"
+          style={{ background: "none", border: "1px solid var(--border-subtle)", borderRadius: 2, cursor: "pointer", color: "var(--text-muted)", padding: "3px 10px", fontSize: "0.65rem", letterSpacing: "0.06em" }}
+        >
+          Cancel
+        </button>
+        <button
+          onClick={submit}
+          disabled={!value.trim() || disabled}
+          className="font-mono text-xs transition-all"
+          style={{
+            background: value.trim() && !disabled ? "var(--gold-glow)" : "none",
+            border: `1px solid ${value.trim() && !disabled ? "var(--border-gold)" : "var(--border-subtle)"}`,
+            borderRadius: 2, cursor: value.trim() && !disabled ? "pointer" : "not-allowed",
+            color: value.trim() && !disabled ? "var(--gold)" : "var(--text-muted)",
+            padding: "3px 14px", fontSize: "0.65rem", letterSpacing: "0.06em",
+          }}
+        >
+          Resend →
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Component ──────────────────────────────────────────────────────────────
 export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -486,7 +576,50 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
     URL.revokeObjectURL(url);
   }, [caseId, messages]);
 
-  // ── Core send — accepts optional overrides from prompt cards ─────────
+  // ── Shared SSE streaming helper ───────────────────────────────────────
+  // Streams a chat request and calls callbacks as tokens/sources/done arrive.
+  const streamChat = useCallback(async (
+    query: string,
+    preset: string,
+    history: { role: string; content: string }[],
+    onToken: (token: string) => void,
+    onSources: (sources: Source[]) => void,
+    onDone: () => void,
+    onError: (msg: string) => void,
+  ) => {
+    const res = await fetch(`${API_URL}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, case_id: caseId, preset, mode, history }),
+    });
+    if (!res.ok) throw new Error(`API error ${res.status}`);
+    if (!res.body) throw new Error("No response body");
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        if (!event.startsWith("data: ")) continue;
+        const data = event.slice(6).trim();
+        if (data === "[DONE]") { onDone(); return; }
+        if (data.startsWith("[SOURCES]")) { onSources(JSON.parse(data.slice(9))); continue; }
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.error) { onError(parsed.error); return; }
+          onToken(parsed.token ?? "");
+        } catch { /* malformed chunk */ }
+      }
+    }
+  }, [caseId, mode]);
+
+  // ── Core send — new message pair ──────────────────────────────────────
   const sendMessage = useCallback(async (
     queryOverride?: string,
     presetOverride?: string,
@@ -494,17 +627,19 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
   ) => {
     const query = (queryOverride ?? input).trim();
     if (!query || isStreaming) return;
-
     const preset = presetOverride ?? "base_system";
 
-    const userMsg: Message = {
-      id: Date.now().toString(),
-      role: "user",
-      content: query,
-      promptLabel,
-    };
+    const userId = Date.now().toString();
     const assistantId = (Date.now() + 1).toString();
-    const assistantMsg: Message = { id: assistantId, role: "assistant", content: "", streaming: true };
+
+    const userMsg: Message = {
+      id: userId, role: "user", content: query, promptLabel,
+      pairedMsgId: assistantId,
+    };
+    const assistantMsg: Message = {
+      id: assistantId, role: "assistant", content: "", streaming: true,
+      pairedMsgId: userId, versions: [],
+    };
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     if (!queryOverride) setInput("");
@@ -513,72 +648,104 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
     const history = messages.slice(-12).map((m) => ({ role: m.role, content: m.content }));
 
     try {
-      const res = await fetch(`${API_URL}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, case_id: caseId, preset, mode, history }),
-      });
-
-      if (!res.ok) throw new Error(`API error ${res.status}`);
-      if (!res.body) throw new Error("No response body");
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() ?? "";
-
-        for (const event of events) {
-          if (!event.startsWith("data: ")) continue;
-          const data = event.slice(6).trim();
-
-          if (data === "[DONE]") {
-            setMessages((prev) => prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m));
-            setIsStreaming(false);
-            return;
-          }
-
-          if (data.startsWith("[SOURCES]")) {
-            const sources: Source[] = JSON.parse(data.slice(9));
-            setMessages((prev) => prev.map((m) => m.id === assistantId ? { ...m, sources } : m));
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(data);
-            if (parsed.error) {
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId ? { ...m, content: parsed.error, isError: true, streaming: false } : m
-                )
-              );
-              setIsStreaming(false);
-              return;
-            }
-            const token = parsed.token ?? "";
-            setMessages((prev) =>
-              prev.map((m) => m.id === assistantId ? { ...m, content: m.content + token } : m)
-            );
-          } catch { /* malformed chunk */ }
-        }
-      }
-    } catch (err) {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId
-            ? { ...m, content: `Error: ${err instanceof Error ? err.message : "Request failed"}`, streaming: false }
-            : m
-        )
+      await streamChat(
+        query, preset, history,
+        (token) => setMessages((prev) => prev.map((m) =>
+          m.id === assistantId ? { ...m, content: m.content + token } : m)),
+        (sources) => setMessages((prev) => prev.map((m) =>
+          m.id === assistantId ? { ...m, sources } : m)),
+        () => {
+          // On done: seal current response as v1 in versions array
+          setMessages((prev) => prev.map((m) => {
+            if (m.id !== assistantId) return m;
+            const v1: MessageVersion = { content: m.content, sources: m.sources, query, promptLabel };
+            return { ...m, streaming: false, versions: [v1], activeVersion: 0 };
+          }));
+          setIsStreaming(false);
+        },
+        (errMsg) => {
+          setMessages((prev) => prev.map((m) =>
+            m.id === assistantId ? { ...m, content: errMsg, isError: true, streaming: false } : m));
+          setIsStreaming(false);
+        },
       );
+    } catch (err) {
+      setMessages((prev) => prev.map((m) =>
+        m.id === assistantId
+          ? { ...m, content: `Error: ${err instanceof Error ? err.message : "Request failed"}`, streaming: false }
+          : m));
       setIsStreaming(false);
     }
-  }, [caseId, input, isStreaming, messages]);
+  }, [caseId, input, isStreaming, messages, streamChat]);
+
+  // ── Edit & resend — adds a new version to the existing assistant message ─
+  const editAndResend = useCallback(async (
+    userMsgId: string,
+    assistantMsgId: string,
+    newQuery: string,
+    preset: string,
+    promptLabel?: string,
+  ) => {
+    if (!newQuery.trim() || isStreaming) return;
+
+    // Update user bubble + clear assistant bubble for streaming
+    setMessages((prev) => prev.map((m) => {
+      if (m.id === userMsgId) return { ...m, content: newQuery, promptLabel, isEditing: false };
+      if (m.id === assistantMsgId) return { ...m, content: "", sources: undefined, streaming: true };
+      return m;
+    }));
+    setIsStreaming(true);
+
+    const history = messages
+      .filter((m) => m.id !== userMsgId && m.id !== assistantMsgId)
+      .slice(-12)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    try {
+      await streamChat(
+        newQuery, preset, history,
+        (token) => setMessages((prev) => prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, content: m.content + token } : m)),
+        (sources) => setMessages((prev) => prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, sources } : m)),
+        () => {
+          setMessages((prev) => prev.map((m) => {
+            if (m.id !== assistantMsgId) return m;
+            const newVersion: MessageVersion = { content: m.content, sources: m.sources, query: newQuery, promptLabel };
+            const versions = [...(m.versions ?? []), newVersion];
+            return { ...m, streaming: false, versions, activeVersion: versions.length - 1 };
+          }));
+          setIsStreaming(false);
+        },
+        (errMsg) => {
+          setMessages((prev) => prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, content: errMsg, isError: true, streaming: false } : m));
+          setIsStreaming(false);
+        },
+      );
+    } catch (err) {
+      setMessages((prev) => prev.map((m) =>
+        m.id === assistantMsgId
+          ? { ...m, content: `Error: ${err instanceof Error ? err.message : "Request failed"}`, streaming: false }
+          : m));
+      setIsStreaming(false);
+    }
+  }, [isStreaming, messages, streamChat]);
+
+  // ── Navigate between versions on an assistant message ─────────────────
+  const goToVersion = useCallback((assistantMsgId: string, index: number) => {
+    setMessages((prev) => prev.map((m) => {
+      if (m.id !== assistantMsgId || !m.versions) return m;
+      const v = m.versions[index];
+      if (!v) return m;
+      return { ...m, content: v.content, sources: v.sources, activeVersion: index };
+    }));
+  }, []);
+
+  // ── Enter / exit edit mode on a user message ──────────────────────────
+  const toggleEdit = useCallback((msgId: string, editing: boolean) => {
+    setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, isEditing: editing } : m));
+  }, []);
 
   // Called when a prompt card is clicked
   const handlePromptSelect = useCallback((prompt: LegalPrompt) => {
@@ -673,45 +840,79 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
         ) : (
           messages.map((msg) => (
             <div key={msg.id} className="flex flex-col gap-1 animate-slide-up">
+
+              {/* ── User message ────────────────────────────────── */}
               {msg.role === "user" ? (
                 <div className="flex justify-end">
-                  <div
-                    className="max-w-[75%]"
-                    style={{
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border-default)",
-                      borderRadius: "2px 2px 0 2px",
-                      padding: "10px 14px",
-                    }}
-                  >
-                    <div className="font-mono text-xs mb-1 uppercase tracking-widest" style={{ color: "var(--text-muted)", fontSize: "0.6rem" }}>
-                      {msg.promptLabel ?? "Custom Query"}
-                    </div>
-                    {/* Show abbreviated label if it was a prompt card, else full text */}
-                    <p className="font-body" style={{ color: "var(--text-primary)", fontSize: "1rem", lineHeight: 1.5 }}>
-                      {msg.promptLabel ?? msg.content}
-                    </p>
+                  <div className="max-w-[75%] group/user" style={{ position: "relative" }}>
+
+                    {msg.isEditing ? (
+                      /* ── Edit mode: inline textarea ── */
+                      <EditBubble
+                        initialValue={msg.content}
+                        onSubmit={(newQuery) => {
+                          const assistantMsg = messages.find((m) => m.id === msg.pairedMsgId);
+                          if (assistantMsg) {
+                            const preset = assistantMsg.versions?.[0] ? "base_system" : "base_system";
+                            editAndResend(msg.id, assistantMsg.id, newQuery, preset, msg.promptLabel);
+                          }
+                        }}
+                        onCancel={() => toggleEdit(msg.id, false)}
+                        disabled={isStreaming}
+                      />
+                    ) : (
+                      /* ── Normal display ── */
+                      <div
+                        style={{
+                          background: "var(--bg-surface)",
+                          border: "1px solid var(--border-default)",
+                          borderRadius: "2px 2px 0 2px",
+                          padding: "10px 14px",
+                        }}
+                      >
+                        <div className="flex items-center justify-between mb-1 gap-2">
+                          <span className="font-mono text-xs uppercase tracking-widest" style={{ color: "var(--text-muted)", fontSize: "0.6rem" }}>
+                            {msg.promptLabel ?? "Custom Query"}
+                          </span>
+                          {/* Edit pencil — shown on hover, hidden while streaming */}
+                          {!isStreaming && (
+                            <button
+                              onClick={() => toggleEdit(msg.id, true)}
+                              className="font-mono opacity-0 group-hover/user:opacity-100 transition-opacity"
+                              style={{
+                                background: "none", border: "1px solid var(--border-subtle)",
+                                borderRadius: 2, cursor: "pointer",
+                                color: "var(--text-muted)", fontSize: "0.6rem",
+                                padding: "1px 6px", letterSpacing: "0.06em", flexShrink: 0,
+                              }}
+                              title="Edit and resend"
+                            >
+                              ✎ Edit
+                            </button>
+                          )}
+                        </div>
+                        <p className="font-body" style={{ color: "var(--text-primary)", fontSize: "1rem", lineHeight: 1.5 }}>
+                          {msg.promptLabel ?? msg.content}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
+
               ) : (
+                /* ── Assistant message ──────────────────────────── */
                 <div className="flex flex-col gap-1">
-                  <div
-                    style={{
-                      borderLeft: `2px solid ${msg.isError ? "#7a2020" : "var(--gold-dim)"}`,
-                      paddingLeft: "1.25rem",
-                    }}
-                  >
+                  <div style={{ borderLeft: `2px solid ${msg.isError ? "#7a2020" : "var(--color-label)"}`, paddingLeft: "1.25rem" }}>
+
                     {/* Label row */}
                     <div
                       className="font-mono text-xs mb-2 uppercase tracking-widest flex items-center justify-between gap-2"
-                      style={{ color: "var(--gold-dim)", fontSize: "0.6rem" }}
+                      style={{ color: "var(--color-label)", fontSize: "0.6rem" }}
                     >
                       <div className="flex items-center gap-2">
                         <span>Legal Analysis</span>
                         {msg.streaming && (
-                          <span className="thinking-dots flex items-center gap-1">
-                            <span /><span /><span />
-                          </span>
+                          <span className="thinking-dots flex items-center gap-1"><span /><span /><span /></span>
                         )}
                       </div>
                       {!msg.streaming && !msg.isError && msg.content && (
@@ -730,19 +931,13 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
                       )}
                     </div>
 
+                    {/* Response body */}
                     <div className="prose-legal">
                       {msg.isError ? (
-                        <div
-                          className="font-mono text-sm"
-                          style={{
-                            color: "#c05050",
-                            background: "rgba(122,32,32,0.12)",
-                            border: "1px solid #7a2020",
-                            borderRadius: 2,
-                            padding: "10px 14px",
-                            lineHeight: 1.6,
-                          }}
-                        >
+                        <div className="font-mono text-sm" style={{
+                          color: "#c05050", background: "rgba(122,32,32,0.12)",
+                          border: "1px solid #7a2020", borderRadius: 2, padding: "10px 14px", lineHeight: 1.6,
+                        }}>
                           ⚠ {msg.content}
                         </div>
                       ) : msg.content ? (
@@ -759,8 +954,66 @@ export default function ChatWindow({ caseId, mode }: ChatWindowProps) {
                       )}
                     </div>
 
+                    {/* Sources */}
                     {msg.sources && msg.sources.length > 0 && (
                       <SourceCitations sources={msg.sources} onChipClick={setModalSource} />
+                    )}
+
+                    {/* ── Version navigator ── only when > 1 version exists */}
+                    {!msg.streaming && (msg.versions?.length ?? 0) > 1 && (
+                      <div className="flex items-center gap-2 mt-3">
+                        <button
+                          onClick={() => goToVersion(msg.id, (msg.activeVersion ?? 0) - 1)}
+                          disabled={(msg.activeVersion ?? 0) === 0}
+                          className="font-mono transition-all"
+                          style={{
+                            background: "none",
+                            border: "1px solid var(--border-subtle)",
+                            borderRadius: 2, cursor: (msg.activeVersion ?? 0) === 0 ? "not-allowed" : "pointer",
+                            color: (msg.activeVersion ?? 0) === 0 ? "var(--text-muted)" : "var(--gold)",
+                            opacity: (msg.activeVersion ?? 0) === 0 ? 0.35 : 1,
+                            padding: "2px 8px", fontSize: "0.7rem",
+                          }}
+                          title="Previous version"
+                        >
+                          ‹
+                        </button>
+
+                        <span className="font-mono" style={{ fontSize: "0.6rem", color: "var(--text-muted)", letterSpacing: "0.1em" }}>
+                          v{(msg.activeVersion ?? 0) + 1}
+                          <span style={{ color: "var(--border-default)", margin: "0 3px" }}>/</span>
+                          {msg.versions!.length}
+                        </span>
+
+                        <button
+                          onClick={() => goToVersion(msg.id, (msg.activeVersion ?? 0) + 1)}
+                          disabled={(msg.activeVersion ?? 0) >= msg.versions!.length - 1}
+                          className="font-mono transition-all"
+                          style={{
+                            background: "none",
+                            border: "1px solid var(--border-subtle)",
+                            borderRadius: 2,
+                            cursor: (msg.activeVersion ?? 0) >= msg.versions!.length - 1 ? "not-allowed" : "pointer",
+                            color: (msg.activeVersion ?? 0) >= msg.versions!.length - 1 ? "var(--text-muted)" : "var(--gold)",
+                            opacity: (msg.activeVersion ?? 0) >= msg.versions!.length - 1 ? 0.35 : 1,
+                            padding: "2px 8px", fontSize: "0.7rem",
+                          }}
+                          title="Next version"
+                        >
+                          ›
+                        </button>
+
+                        {/* Show which query produced this version */}
+                        {msg.versions![msg.activeVersion ?? 0]?.query && (
+                          <span
+                            className="font-mono truncate"
+                            style={{ fontSize: "0.55rem", color: "var(--text-muted)", maxWidth: 220, opacity: 0.7 }}
+                            title={msg.versions![msg.activeVersion ?? 0].query}
+                          >
+                            "{msg.versions![msg.activeVersion ?? 0].query}"
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

@@ -19,7 +19,7 @@ export default function PromptGrid({ caseId, onSelect }: PromptGridProps) {
       <div className="flex flex-col items-center gap-2 text-center">
         <div
           className="font-display"
-          style={{ fontSize: "1.4rem", color: "var(--gold-bright)", letterSpacing: "0.12em" }}
+          style={{ fontSize: "1.4rem", color: "var(--color-heading)", letterSpacing: "0.12em" }}
         >
           ⚖ Legal Analysis
         </div>
@@ -61,7 +61,7 @@ export default function PromptGrid({ caseId, onSelect }: PromptGridProps) {
                 className="font-mono uppercase tracking-widest"
                 style={{
                   fontSize: "0.6rem",
-                  color: "var(--gold-dim)",
+                  color: "var(--color-label)",
                   letterSpacing: "0.18em",
                   whiteSpace: "nowrap",
                 }}

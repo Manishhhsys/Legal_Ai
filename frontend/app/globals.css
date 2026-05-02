@@ -32,6 +32,9 @@
   --casedoc-text: #6eff9e;
   --casedoc-border: #2a5040;
   --theme-transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  /* Heading / label accent colours — override per-theme below */
+  --color-heading: #d4a843;   /* gold-bright in dark mode */
+  --color-label:   #7a6430;   /* gold-dim  in dark mode  */
 }
 
 /* ─── Light Theme ────────────────────────────────────────── */
@@ -41,17 +44,20 @@
   --bg-panel: #ffffff;
   --bg-surface: #f8f5ef;
   --bg-elevated: #ede8de;
-  --border-subtle: #ddd5c4;
-  --border-default: #c8bba0;
-  --border-gold: #9a7820;
-  --gold: #8a6a10;
-  --gold-bright: #9a7820;
-  --gold-dim: #b89030;
-  --gold-glow: rgba(138, 106, 16, 0.08);
-  --text-primary: #1c1608;
-  --text-secondary: #4a3f2a;
-  --text-muted: #8a7a58;
+  --border-subtle: #d0c8b8;
+  --border-default: #b8aa90;
+  --border-gold: #7a5e08;
+  --gold: #6a4e08;            /* darkened — readable on white */
+  --gold-bright: #7a5e08;     /* darkened — readable on white */
+  --gold-dim: #5a4008;        /* was #b89030 — too light, now near-black amber */
+  --gold-glow: rgba(106, 78, 8, 0.07);
+  --text-primary: #1a1408;    /* near-black on cream */
+  --text-secondary: #38301e;  /* dark brown — body text */
+  --text-muted: #5a4e36;      /* was #8a7a58 — darkened for legibility */
   --text-gold: #8a6a10;
+  /* Heading / label — much darker for crisp contrast on cream/white */
+  --color-heading: #2c1a00;   /* very dark warm brown  ≈ 14 : 1 on white */
+  --color-label:   #3d2800;   /* dark amber-brown       ≈ 11 : 1 on white */
   --corpus-bg: #e8f0ff;
   --corpus-text: #1a4a9a;
   --corpus-border: #b0c8f0;
