@@ -20,6 +20,7 @@ def _get_local_reranker():
         _local_reranker = FlagReranker(
             config.LOCAL_RERANKER_MODEL,
             use_fp16=True,
+            device='cuda' 
         )
     return _local_reranker
 

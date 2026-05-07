@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     from FlagEmbedding import FlagReranker
     import torch
     use_fp16 = torch.cuda.is_available()
-    _rerank_model = FlagReranker(RERANK_MODEL_NAME, use_fp16=use_fp16)
+    _rerank_model = FlagReranker(RERANK_MODEL_NAME, use_fp16=use_fp16,device='cuda')
     log.info("Reranker model loaded ✓ (fp16=%s, device=%s)",
              use_fp16, "cuda" if torch.cuda.is_available() else "cpu")
 
